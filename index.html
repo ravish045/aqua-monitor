@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Aqua-Monitor: Indian River Basins</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        .card {
+            background-color: white;
+            border-radius: 0.75rem;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+        }
+        .card.clickable:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+            cursor: pointer;
+        }
+        .status-safe { background-color: #22c55e; color: white; }
+        .status-warning { background-color: #f97316; color: white; }
+        .status-danger { background-color: #ef4444; color: white; }
+        .loader {
+            border: 4px solid #f3f4f6;
+            border-top: 4px solid #3b82f6;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        /* Modal Styles */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-color: rgba(0, 0, 0, 0.6);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+            opacity: 0;
+            visibility: hidden;
+            transition: opacity 0.3s ease, visibility 0.3s ease;
+        }
+        .modal-overlay.visible {
+            opacity: 1;
+            visibility: visible;
+        }
+        .modal-content {
+            background-color: white;
+            padding: 2rem;
+            border-radius: 0.75rem;
+            width: 90%;
+            max-width: 600px;
+            max-height: 90vh;
+            overflow-y: auto;
+            transform: scale(0.95);
+            transition: transform 0.3s ease;
+        }
+        .modal-overlay.visible .modal-content {
+            transform: scale(1);
+        }
+    </style>
+</head>
+<body class="bg-gray-100 text-gray-800">
+
+    <!-- Header -->
+    <header class="bg-white shadow-md">
+        <div class="container mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex items-center justify-between h-20">
+                <div class="flex items-center">
+                    <svg class="h-8 w-8 text-blue-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                    <h1 class="text-2xl font-bold ml-3 text-gray-900">Aqua-Monitor</h1>
+                </div>
+                <nav class="hidden md:flex space-x-8">
+                    <a href="#" class="text-gray-600 hover:text-blue-600 transition">Dashboard</a>
+                    <a href="#" class="text-gray-600 hover:text-blue-600 transition">Alerts</a>
+                    <a href="#" class="text-gray-600 hover:text-blue-600 transition">Reports</a>
+                    <a href="#" class="text-gray-600 hover:text-blue-600 transition">About</a>
+                </nav>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="container mx-auto p-4 sm:p-6 lg:p-8">
+        <!-- Status Overview -->
+        <div class="mb-8 p-6 rounded-lg shadow-lg text-white" id="status-overview">
+            <div class="flex items-center justify-between">
+                <div>
+                    <h2 class="text-3xl font-bold" id="status-text">Loading...</h2>
+                    <p class="text-lg" id="status-message">Fetching simulated data for Indian rivers.</p>
+                </div>
+                <div id="status-icon">
+                    <div class="loader"></div>
+                </div>
+            </div>
+             <p class="text-sm mt-4">Last updated: <span id="last-updated">N/A</span></p>
+        </div>
+
+        <!-- Sensor Data Grid -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6" id="sensor-data-grid">
+            <!-- Sensor cards will be dynamically inserted here -->
+        </div>
+
+        <!-- Alerts Section -->
+        <div class="mt-10">
+            <h3 class="text-2xl font-semibold mb-4 text-gray-900">Recent Alerts</h3>
+            <div id="alerts-container" class="space-y-4">
+                <div class="card p-4 text-center text-gray-500">No alerts at the moment.</div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Modal for Detailed Analysis -->
+    <div id="details-modal" class="modal-overlay">
+        <div id="modal-content" class="modal-content">
+            <!-- Dynamic content will be injected here -->
+        </div>
+    </div>
+
+    <!-- Footer -->
+    <footer class="bg-white mt-12 py-6">
+        <div class="container mx-auto px-4 sm:px-6 lg:px-8 text-center text-gray-500">
+            <p>&copy; 2024 Aqua-Monitor. Powered by Simulated Indian River Data (based on CPCB standards).</p>
+        </div>
+    </footer>
+
+    <script>
+        // --- DOM Element References ---
+        const statusOverview = document.getElementById('status-overview');
+        const statusText = document.getElementById('status-text');
+        const statusMessage = document.getElementById('status-message');
+        const statusIcon = document.getElementById('status-icon');
+        const lastUpdated = document.getElementById('last-updated');
+        const sensorDataGrid = document.getElementById('sensor-data-grid');
+        const alertsContainer = document.getElementById('alerts-container');
+        const detailsModal = document.getElementById('details-modal');
+        const modalContent = document.getElementById('modal-content');
+
+        // --- Data ---
+        const MOCK_SENSOR_DATA = {
+          "sensors": [
+            {
+              "location": "Ganga - Rishikesh, UK",
+              "ph": 7.8,
+              "dissolvedOxygen": 8.5,
+              "bod": 1.2,
+              "fecalColiform": 150
+            },
+            {
+              "location": "Yamuna - Delhi, DL",
+              "ph": 7.1,
+              "dissolvedOxygen": 1.5,
+              "bod": 25,
+              "fecalColiform": 500000
+            },
+            {
+              "location": "Brahmaputra - Guwahati, AS",
+              "ph": 8.1,
+              "dissolvedOxygen": 7.2,
+              "bod": 2.5,
+              "fecalColiform": 1200
+            },
+            {
+              "location": "Ganga - Varanasi, UP",
+              "ph": 7.4,
+              "dissolvedOxygen": 4.8,
+              "bod": 8,
+              "fecalColiform": 90000
+            }
+          ]
+        };
+        let currentSensorData = [];
+
+        // --- Configuration ---
+        const PARAMETER_MAP = {
+            ph: { name: "pH", unit: "" },
+            dissolvedOxygen: { name: "Dissolved Oxygen", unit: "mg/L" },
+            bod: { name: "BOD", unit: "mg/L" },
+            fecalColiform: { name: "Fecal Coliform", unit: "MPN/100ml" }
+        };
+        const SAFE_RANGES = {
+            ph: { min: 6.5, max: 8.5 },
+            dissolvedOxygen: { min: 5, max: 20 },
+            bod: { min: 0, max: 3 },
+            fecalColiform: { min: 0, max: 2500 }
+        };
+        const RISK_INFO = {
+            fecalColiform: {
+                title: "High Fecal Coliform",
+                color: "text-red-600",
+                risks: {
+                    description: "Indicates contamination by human or animal waste. Direct contact or consumption can lead to various waterborne diseases.",
+                    list: ["Gastroenteritis (Diarrhea, Vomiting)", "Typhoid Fever", "Cholera", "Hepatitis A", "Dysentery"]
+                },
+                solutions: {
+                    list: ["Identify and stop the discharge of untreated sewage.", "Improve and expand Sewage Treatment Plants (STPs).", "Promote proper sanitation in nearby communities.", "Implement stringent regulations for industrial wastewater."]
+                }
+            },
+            bod: {
+                title: "High BOD & Low Dissolved Oxygen",
+                color: "text-orange-600",
+                risks: {
+                    description: "High BOD means the water is polluted with organic matter, which depletes oxygen as it decomposes. This kills aquatic life and allows harmful anaerobic bacteria to thrive.",
+                    list: ["Indirect risk: Promotes growth of disease-causing bacteria.", "Destruction of fish populations, impacting local economies.", "Foul odors and poor water quality."]
+                },
+                solutions: {
+                    list: ["Control agricultural runoff containing fertilizers.", "Ensure industrial/domestic wastewater is treated to reduce organic load.", "Consider river aeration in critically polluted stretches.", "Promote afforestation along riverbanks to prevent erosion."]
+                }
+            },
+             dissolvedOxygen: {
+                title: "Low Dissolved Oxygen",
+                color: "text-orange-600",
+                risks: {
+                    description: "Low oxygen levels (hypoxia) cannot sustain aquatic life. It's often a result of high BOD or thermal pollution.",
+                    list: ["Massive fish kills.", "Disruption of the entire aquatic food web.", "Indicates severe organic pollution."]
+                },
+                solutions: {
+                    list: ["Address the root cause, which is typically high BOD.", "Prevent thermal pollution from industrial discharge.", "Mechanical aeration can provide a temporary fix in critical zones."]
+                }
+            },
+            ph: {
+                title: "pH Imbalance",
+                color: "text-yellow-600",
+                risks: {
+                    description: "Water that is too acidic (low pH) or too alkaline (high pH) can be harmful. It can cause skin and eye irritation and increase the toxicity of other pollutants.",
+                    list: ["Skin irritation, rashes, and itching.", "Increases the solubility and toxicity of heavy metals.", "Disrupts the natural ecosystem."]
+                },
+                solutions: {
+                    list: ["Regulate industrial discharge (e.g., from chemical plants, mines).", "Treat acidic or alkaline effluents before they reach the river.", "Control acid rain by reducing air pollution."]
+                }
+            }
+        };
+
+        /**
+         * Generates simulated sensor data.
+         */
+        function getSimulatedSensorData() {
+            const simulatedData = JSON.parse(JSON.stringify(MOCK_SENSOR_DATA.sensors));
+            simulatedData.forEach(sensor => {
+                sensor.ph = parseFloat((sensor.ph + (Math.random() - 0.5) * 0.2).toFixed(2));
+                sensor.dissolvedOxygen = parseFloat((sensor.dissolvedOxygen + (Math.random() - 0.5) * 0.5).toFixed(2));
+                sensor.bod = parseFloat((sensor.bod + (Math.random() - 0.5) * 1).toFixed(2));
+                if (sensor.bod < 0) sensor.bod = 0.1;
+                sensor.fecalColiform = Math.round(sensor.fecalColiform * (1 + (Math.random() - 0.4) * 0.1));
+            });
+            return simulatedData;
+        }
+        
+        /**
+         * Analyzes water quality against standards.
+         */
+        function analyzeWaterQuality(sensorData) {
+            const anomalies = [];
+            let overallStatus = 'safe';
+            for (const param in SAFE_RANGES) {
+                if (sensorData.hasOwnProperty(param)) {
+                    const value = sensorData[param];
+                    const range = SAFE_RANGES[param];
+                    if (value < range.min || value > range.max) {
+                        anomalies.push({ parameter: param, value: value, safeRange: `${range.min} - ${range.max}` });
+                    }
+                }
+            }
+            if (isHighRisk(anomalies)) overallStatus = 'danger';
+            else if (anomalies.length > 0) overallStatus = 'warning';
+            return { status: overallStatus, anomalies: anomalies };
+        }
+
+        /**
+         * Determines if there is a high-risk contamination.
+         */
+        function isHighRisk(anomalies) {
+            return anomalies.some(a => a.parameter === 'fecalColiform' || a.parameter === 'bod');
+        }
+
+        // --- UI Update Functions ---
+
+        /**
+         * Updates the main status banner.
+         */
+        function updateOverallStatus(overallStatus) {
+            let text, message, iconHtml;
+            switch (overallStatus) {
+                case 'danger':
+                    statusOverview.className = 'mb-8 p-6 rounded-lg shadow-lg status-danger';
+                    text = 'Danger';
+                    message = 'High-risk contamination detected! Water is unsafe.';
+                    iconHtml = `<svg class="h-16 w-16" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>`;
+                    break;
+                case 'warning':
+                    statusOverview.className = 'mb-8 p-6 rounded-lg shadow-lg status-warning';
+                    text = 'Warning';
+                    message = 'Some parameters are outside the optimal range.';
+                    iconHtml = `<svg class="h-16 w-16" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>`;
+                    break;
+                default:
+                    statusOverview.className = 'mb-8 p-6 rounded-lg shadow-lg status-safe';
+                    text = 'Safe';
+                    message = 'Water quality meets safety standards for designated use.';
+                    iconHtml = `<svg class="h-16 w-16" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>`;
+            }
+            statusText.textContent = text;
+            statusMessage.textContent = message;
+            statusIcon.innerHTML = iconHtml;
+            lastUpdated.textContent = new Date().toLocaleString();
+        }
+
+        /**
+         * Renders the individual sensor data cards and makes them clickable.
+         */
+        function displaySensorCards(sensors) {
+            sensorDataGrid.innerHTML = '';
+            if (!sensors) return;
+            sensors.forEach((sensor, index) => {
+                const card = document.createElement('div');
+                card.className = 'card p-5 clickable';
+                card.addEventListener('click', () => showDetailsModal(index));
+
+                const getStatusColor = (param, value) => {
+                    if (value === null) return 'text-gray-400';
+                    const range = SAFE_RANGES[param];
+                    if (!range || (value >= range.min && value <= range.max)) return 'text-green-600';
+                    return 'text-red-600';
+                };
+                const formatValue = (value, unit) => value === null ? 'N/A' : `${value.toLocaleString()} ${unit}`;
+                card.innerHTML = `
+                    <h4 class="font-bold text-lg text-gray-800 mb-3">${sensor.location}</h4>
+                    <div class="space-y-2 text-sm">
+                        <p class="flex justify-between"><span>${PARAMETER_MAP.ph.name}:</span> <span class="font-semibold ${getStatusColor('ph', sensor.ph)}">${formatValue(sensor.ph, PARAMETER_MAP.ph.unit)}</span></p>
+                        <p class="flex justify-between"><span>${PARAMETER_MAP.dissolvedOxygen.name}:</span> <span class="font-semibold ${getStatusColor('dissolvedOxygen', sensor.dissolvedOxygen)}">${formatValue(sensor.dissolvedOxygen, PARAMETER_MAP.dissolvedOxygen.unit)}</span></p>
+                        <p class="flex justify-between"><span>${PARAMETER_MAP.bod.name}:</span> <span class="font-semibold ${getStatusColor('bod', sensor.bod)}">${formatValue(sensor.bod, PARAMETER_MAP.bod.unit)}</span></p>
+                        <p class="flex justify-between"><span>${PARAMETER_MAP.fecalColiform.name}:</span> <span class="font-semibold ${getStatusColor('fecalColiform', sensor.fecalColiform)}">${formatValue(sensor.fecalColiform, PARAMETER_MAP.fecalColiform.unit)}</span></p>
+                    </div>`;
+                sensorDataGrid.appendChild(card);
+            });
+        }
+
+        /**
+         * Displays alerts based on the analysis.
+         */
+        function displayAlerts(allAnomalies) {
+            alertsContainer.innerHTML = '';
+            if (allAnomalies.length === 0) {
+                alertsContainer.innerHTML = '<div class="card p-4 text-center text-gray-500">No alerts at the moment.</div>';
+                return;
+            }
+            allAnomalies.forEach(anomaly => {
+                const alertCard = document.createElement('div');
+                const isHighAlert = isHighRisk([anomaly]);
+                alertCard.className = `card p-4 flex items-center justify-between border-l-4 ${isHighAlert ? 'border-red-500' : 'border-orange-400'}`;
+                alertCard.innerHTML = `
+                    <div>
+                        <p class="font-bold">${PARAMETER_MAP[anomaly.parameter].name} out of range at ${anomaly.location}</p>
+                        <p class="text-sm text-gray-600">
+                            Detected: ${anomaly.value.toLocaleString()} | Safe Range: ${anomaly.safeRange}
+                        </p>
+                    </div>
+                    <div class="text-xs font-semibold uppercase px-3 py-1 rounded-full ${isHighAlert ? 'bg-red-100 text-red-800' : 'bg-orange-100 text-orange-800'}">
+                        ${isHighAlert ? 'High Alert' : 'Warning'}
+                    </div>`;
+                alertsContainer.appendChild(alertCard);
+            });
+        }
+
+        /**
+         * Shows the details modal for a specific sensor.
+         */
+        function showDetailsModal(sensorIndex) {
+            const sensor = currentSensorData[sensorIndex];
+            const analysis = analyzeWaterQuality(sensor);
+            let contentHtml = `
+                <div class="flex justify-between items-start">
+                    <h2 class="text-2xl font-bold mb-4 text-gray-900">${sensor.location}</h2>
+                    <button id="close-modal" class="text-gray-500 hover:text-gray-800 text-3xl leading-none">&times;</button>
+                </div>
+            `;
+
+            if (analysis.anomalies.length === 0) {
+                contentHtml += `
+                    <div class="p-4 rounded-lg bg-green-100 text-green-800">
+                        <h3 class="font-bold text-lg">Water Quality is Safe</h3>
+                        <p class="text-sm">All monitored parameters are within the safe limits for designated use.</p>
+                    </div>
+                `;
+            } else {
+                analysis.anomalies.forEach(anomaly => {
+                    const info = RISK_INFO[anomaly.parameter];
+                    if (info) {
+                        contentHtml += `
+                            <div class="mb-6">
+                                <h3 class="text-xl font-bold mb-3 ${info.color}">${info.title}</h3>
+                                <div class="mb-4">
+                                    <h4 class="font-semibold text-gray-800">Health Risks:</h4>
+                                    <p class="text-gray-600 text-sm">${info.risks.description}</p>
+                                    <ul class="list-disc list-inside text-sm text-gray-600 mt-2">
+                                        ${info.risks.list.map(item => `<li>${item}</li>`).join('')}
+                                    </ul>
+                                </div>
+                                <div>
+                                    <h4 class="font-semibold text-gray-800">Solutions:</h4>
+                                    <ul class="list-disc list-inside text-sm text-gray-600 mt-2">
+                                         ${info.solutions.list.map(item => `<li>${item}</li>`).join('')}
+                                    </ul>
+                                </div>
+                            </div>
+                            <hr class="my-4">
+                        `;
+                    }
+                });
+            }
+
+            modalContent.innerHTML = contentHtml;
+            detailsModal.classList.add('visible');
+
+            document.getElementById('close-modal').addEventListener('click', () => {
+                detailsModal.classList.remove('visible');
+            });
+        }
+        
+        detailsModal.addEventListener('click', (event) => {
+            if (event.target === detailsModal) {
+                detailsModal.classList.remove('visible');
+            }
+        });
+
+        function displayErrorState(message) {
+            statusOverview.className = 'mb-8 p-6 rounded-lg shadow-lg status-danger';
+            statusText.textContent = 'Error';
+            statusMessage.textContent = message;
+            statusIcon.innerHTML = `<svg class="h-16 w-16" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 5.636l-12.728 12.728m12.728 0L5.636 5.636" /></svg>`;
+            sensorDataGrid.innerHTML = '<p class="text-center col-span-full text-gray-600">Could not load sensor data.</p>';
+            alertsContainer.innerHTML = '<div class="card p-4 text-center text-gray-500">Alerts unavailable due to data error.</div>';
+        }
+
+        // --- Main Application Logic ---
+        function updateDashboard() {
+            try {
+                currentSensorData = getSimulatedSensorData();
+                const sensors = currentSensorData;
+                
+                let overallSystemStatus = 'safe';
+                const allAnomalies = [];
+
+                sensors.forEach(sensor => {
+                    const result = analyzeWaterQuality(sensor);
+                    result.anomalies.forEach(a => a.location = sensor.location);
+                    allAnomalies.push(...result.anomalies);
+
+                    if (result.status === 'danger') overallSystemStatus = 'danger';
+                    else if (result.status === 'warning' && overallSystemStatus !== 'danger') overallSystemStatus = 'warning';
+                });
+
+                updateOverallStatus(overallSystemStatus);
+                displaySensorCards(sensors);
+                displayAlerts(allAnomalies);
+            } catch (error) {
+                console.error("An error occurred during dashboard update:", error);
+                displayErrorState("A critical error occurred while processing data.");
+            }
+        }
+
+        // --- Initial Load and Interval ---
+        document.addEventListener('DOMContentLoaded', updateDashboard);
+        setInterval(updateDashboard, 10000);
+
+    </script>
+</body>
+</html>
